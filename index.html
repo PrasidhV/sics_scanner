@@ -1,0 +1,597 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="theme-color" content="#0b0e14" />
+  <title>2026 SICS Night of Lights — Door Scanner</title>
+  <script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js"></script>
+  <style>
+    :root {
+      --bg: #0b0e14;
+      --card: #141a24;
+      --text: #f3f6fa;
+      --muted: #9aa6b8;
+      --border: #253042;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    body {
+      margin: 0;
+      padding: 14px;
+      font-family: "Google Sans", Roboto, -apple-system, BlinkMacSystemFont, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100dvh;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    [hidden] { display: none !important; }
+
+    .header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .header h1 {
+      font-size: 1.05rem;
+      margin: 0;
+      font-weight: 700;
+    }
+
+    .header small {
+      color: var(--muted);
+      font-size: 0.78rem;
+    }
+
+    .btn {
+      background: #1f293a;
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 9px 12px;
+      font-size: 0.85rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .btn:active { transform: scale(0.98); }
+    .btn:disabled { opacity: 0.6; cursor: default; }
+
+    .btn-primary {
+      background: #1a73e8;
+      border-color: #4285f4;
+    }
+
+    .camera-card, .manual-card, .login-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 12px;
+    }
+
+    .config-row {
+      display: flex;
+      gap: 8px;
+      margin-top: 6px;
+      flex-wrap: wrap;
+    }
+
+    input[type="text"], input[type="password"], select {
+      flex: 1;
+      min-width: 160px;
+      background: #0d121a;
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 12px;
+      font-size: 0.9rem;
+    }
+
+    .viewport-wrap {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 4 / 3;
+      max-height: 52dvh;
+      border-radius: 12px;
+      overflow: hidden;
+      background: #000;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    video {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+
+    canvas { display: none; }
+
+    .reticle {
+      position: absolute;
+      width: 58%;
+      aspect-ratio: 1 / 1;
+      border: 2px solid rgba(255, 255, 255, 0.8);
+      border-radius: 16px;
+      box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.35);
+      pointer-events: none;
+    }
+
+    .status-banner {
+      border-radius: 14px;
+      padding: 16px;
+      min-height: 104px;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      gap: 4px;
+      border: 2px solid var(--border);
+      background: var(--card);
+      transition: background 0.15s ease, border-color 0.15s ease;
+    }
+
+    .status-banner.idle { border-color: var(--border); }
+    .status-banner.checking { border-color: #60a5fa; background: #172554; }
+    .status-banner.valid { border-color: #22c55e; background: #14532d; }
+    .status-banner.already { border-color: #f59e0b; background: #451a03; }
+    .status-banner.invalid { border-color: #ef4444; background: #450a0a; }
+
+    .status-title {
+      font-size: 1.2rem;
+      font-weight: 800;
+      letter-spacing: 0.02em;
+    }
+
+    .status-sub {
+      font-size: 0.95rem;
+      line-height: 1.35;
+    }
+
+    .status-meta {
+      font-size: 0.8rem;
+      color: rgba(255, 255, 255, 0.82);
+      margin-top: 2px;
+    }
+
+    .controls-bar {
+      display: flex;
+      gap: 8px;
+      margin-top: 10px;
+      flex-wrap: wrap;
+      align-items: center;
+    }
+
+    .hint {
+      font-size: 0.78rem;
+      color: var(--muted);
+      margin-top: 6px;
+      line-height: 1.35;
+    }
+
+    /* Login screen */
+    #loginScreen {
+      min-height: 100dvh;
+      margin: -14px;
+      padding: 14px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .login-card {
+      width: 100%;
+      max-width: 380px;
+      padding: 22px;
+    }
+
+    .login-card h1 {
+      font-size: 1.25rem;
+      margin: 0 0 4px;
+    }
+
+    .login-card p {
+      margin: 0 0 14px;
+      color: var(--muted);
+      font-size: 0.88rem;
+      line-height: 1.4;
+    }
+
+    .login-error {
+      color: #fca5a5;
+      font-size: 0.85rem;
+      margin-top: 10px;
+      min-height: 1.2em;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- PASSWORD SCREEN (shown on first open on a new device) -->
+  <div id="loginScreen" hidden>
+    <form class="login-card" id="loginForm" autocomplete="off">
+      <h1>Night of Lights Scanner</h1>
+      <p>Enter the scanner password to unlock this device. You'll only be asked once on each device.</p>
+      <div class="config-row" style="margin-top: 0;">
+        <input type="password" id="passwordInput" placeholder="Scanner password" autocomplete="current-password" />
+      </div>
+      <div class="config-row">
+        <button class="btn btn-primary" id="unlockBtn" type="submit" style="flex: 1;">Unlock</button>
+      </div>
+      <div class="login-error" id="loginError"></div>
+    </form>
+  </div>
+
+  <!-- SCANNER APP (hidden until unlocked) -->
+  <div id="appScreen" hidden style="display: contents;">
+    <div class="header">
+      <div>
+        <h1>Night of Lights Scanner</h1>
+        <small id="scanCount">Checked in: 0</small>
+      </div>
+      <button class="btn" id="lockBtn" type="button">Lock</button>
+    </div>
+
+    <div class="status-banner idle" id="statusBanner">
+      <div class="status-title" id="statusTitle">READY TO SCAN</div>
+      <div class="status-sub" id="statusSub">Start the camera and hold a QR ticket inside the frame.</div>
+      <div class="status-meta" id="statusMeta"></div>
+    </div>
+
+    <div class="camera-card">
+      <div class="viewport-wrap">
+        <video id="video" playsinline muted autoplay></video>
+        <div class="reticle"></div>
+      </div>
+      <canvas id="canvas"></canvas>
+
+      <div class="controls-bar">
+        <button class="btn btn-primary" id="startCamBtn" type="button">Start Camera</button>
+        <button class="btn" id="stopCamBtn" type="button">Stop</button>
+        <button class="btn" id="resumeScanBtn" type="button">Scan Next</button>
+        <select id="cameraSelect" aria-label="Select Camera">
+          <option value="">Default Rear/Back Camera</option>
+        </select>
+      </div>
+      <div class="hint">
+        Tap <strong>Start Camera</strong> and allow camera access when prompted. If the camera doesn't work, use the manual box below.
+      </div>
+    </div>
+
+    <div class="manual-card">
+      <form id="manualForm" class="config-row" style="margin-top: 0;">
+        <input
+          type="text"
+          id="manualIdInput"
+          placeholder="Manual Ticket ID (e.g. SGL-A1B2C3-A)"
+          autocomplete="off"
+          autocapitalize="characters"
+        />
+        <button class="btn btn-primary" type="submit">Verify</button>
+      </form>
+    </div>
+  </div>
+
+  <script>
+    // >>> PASTE your Apps Script deployment URL (ends in /exec) here
+    const WEB_APP_URL = "https://script.google.com/macros/s/AKfycbzeDI_lKvwgnv80g2nAeUY8SmTkbz0lJDQQiZt68mnCCscZgqsq6uhRRW-K4e97Wf2qEg/exec";
+
+    const COOLDOWN_MS = 2500;
+    const STORAGE_KEY = "sics_scanner_pw";
+
+    const loginScreen = document.getElementById("loginScreen");
+    const appScreen = document.getElementById("appScreen");
+    const loginForm = document.getElementById("loginForm");
+    const passwordInput = document.getElementById("passwordInput");
+    const unlockBtn = document.getElementById("unlockBtn");
+    const loginError = document.getElementById("loginError");
+    const lockBtn = document.getElementById("lockBtn");
+
+    const video = document.getElementById("video");
+    const canvas = document.getElementById("canvas");
+    const ctx = canvas.getContext("2d", { willReadFrequently: true });
+
+    const statusBanner = document.getElementById("statusBanner");
+    const statusTitle = document.getElementById("statusTitle");
+    const statusSub = document.getElementById("statusSub");
+    const statusMeta = document.getElementById("statusMeta");
+    const scanCountEl = document.getElementById("scanCount");
+
+    const startCamBtn = document.getElementById("startCamBtn");
+    const stopCamBtn = document.getElementById("stopCamBtn");
+    const resumeScanBtn = document.getElementById("resumeScanBtn");
+    const cameraSelect = document.getElementById("cameraSelect");
+    const manualForm = document.getElementById("manualForm");
+    const manualIdInput = document.getElementById("manualIdInput");
+
+    let stream = null;
+    let rafId = null;
+    let isRequestInFlight = false;
+    let pausedUntil = 0;
+    let lastCode = "";
+    let lastCodeTime = 0;
+    let validCheckins = 0;
+    let password = "";
+
+    /* ---------- Password handling ---------- */
+
+    function loadSavedPassword() {
+      try { return localStorage.getItem(STORAGE_KEY) || ""; } catch (_) { return ""; }
+    }
+
+    function savePassword(pw) {
+      try { localStorage.setItem(STORAGE_KEY, pw); } catch (_) {}
+    }
+
+    function clearSavedPassword() {
+      try { localStorage.removeItem(STORAGE_KEY); } catch (_) {}
+    }
+
+    function showLogin(message) {
+      stopCamera();
+      password = "";
+      appScreen.hidden = true;
+      loginScreen.hidden = false;
+      loginError.textContent = message || "";
+      passwordInput.value = "";
+      passwordInput.focus();
+    }
+
+    function showApp() {
+      loginScreen.hidden = true;
+      appScreen.hidden = false;
+      setBanner("idle", "READY TO SCAN", "Start the camera and hold a QR ticket inside the frame.", "");
+    }
+
+    async function postToServer(payload) {
+      // text/plain avoids a CORS preflight, which Apps Script doesn't handle
+      const res = await fetch(WEB_APP_URL, {
+        method: "POST",
+        headers: { "Content-Type": "text/plain;charset=utf-8" },
+        body: JSON.stringify(payload)
+      });
+      return res.json();
+    }
+
+    loginForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const pw = passwordInput.value;
+      if (!pw) return;
+
+      unlockBtn.disabled = true;
+      unlockBtn.textContent = "Checking...";
+      loginError.textContent = "";
+
+      try {
+        const data = await postToServer({ action: "auth", password: pw });
+        if (data && data.status === "OK") {
+          password = pw;
+          savePassword(pw);
+          showApp();
+        } else if (data && data.status === "UNAUTHORIZED") {
+          loginError.textContent = "Wrong password. Try again.";
+        } else {
+          loginError.textContent = "Unexpected response from server.";
+        }
+      } catch (err) {
+        loginError.textContent = "Could not reach the server. Check your internet connection and the WEB_APP_URL.";
+      } finally {
+        unlockBtn.disabled = false;
+        unlockBtn.textContent = "Unlock";
+      }
+    });
+
+    lockBtn.addEventListener("click", () => {
+      clearSavedPassword();
+      showLogin("Device locked.");
+    });
+
+    /* ---------- Scanner UI ---------- */
+
+    function setBanner(stateClass, title, sub, meta) {
+      statusBanner.className = `status-banner ${stateClass}`;
+      statusTitle.textContent = title;
+      statusSub.textContent = sub;
+      statusMeta.textContent = meta || "";
+    }
+
+    function beep(freq = 880, durationMs = 140) {
+      try {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return;
+        const audioCtx = new AudioCtx();
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = "sine";
+        osc.frequency.value = freq;
+        gain.gain.value = 0.12;
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start();
+        setTimeout(() => {
+          osc.stop();
+          audioCtx.close();
+        }, durationMs);
+      } catch (_) {}
+    }
+
+    async function refreshCameraList() {
+      if (!navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) return;
+      try {
+        const devices = await navigator.mediaDevices.enumerateDevices();
+        const videoDevices = devices.filter((d) => d.kind === "videoinput");
+        const currentVal = cameraSelect.value;
+        cameraSelect.innerHTML = `<option value="">Default Rear/Back Camera</option>`;
+        videoDevices.forEach((dev, idx) => {
+          const opt = document.createElement("option");
+          opt.value = dev.deviceId;
+          opt.textContent = dev.label || `Camera ${idx + 1}`;
+          cameraSelect.appendChild(opt);
+        });
+        if (currentVal && [...cameraSelect.options].some((o) => o.value === currentVal)) {
+          cameraSelect.value = currentVal;
+        }
+      } catch (_) {}
+    }
+
+    async function startCamera() {
+      stopCamera();
+      try {
+        const selectedDeviceId = cameraSelect.value;
+        const videoConstraints = selectedDeviceId
+          ? { deviceId: { exact: selectedDeviceId }, width: { ideal: 1280 }, height: { ideal: 720 } }
+          : { facingMode: { ideal: "environment" }, width: { ideal: 1280 }, height: { ideal: 720 } };
+
+        stream = await navigator.mediaDevices.getUserMedia({
+          video: videoConstraints,
+          audio: false
+        });
+        video.srcObject = stream;
+        await video.play();
+        await refreshCameraList();
+        setBanner("idle", "SCANNING...", "Hold QR code steady inside the frame.", "");
+        rafId = requestAnimationFrame(tick);
+      } catch (err) {
+        setBanner(
+          "invalid",
+          "CAMERA UNAVAILABLE",
+          "Allow camera permission in your browser, or use the Manual Ticket ID box below.",
+          err && err.message ? err.message : ""
+        );
+      }
+    }
+
+    function stopCamera() {
+      if (rafId) {
+        cancelAnimationFrame(rafId);
+        rafId = null;
+      }
+      if (stream) {
+        stream.getTracks().forEach((t) => t.stop());
+        stream = null;
+      }
+    }
+
+    function tick() {
+      if (video.readyState === video.HAVE_ENOUGH_DATA) {
+        canvas.width = video.videoWidth;
+        canvas.height = video.videoHeight;
+        ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+
+        const now = Date.now();
+        if (!isRequestInFlight && now >= pausedUntil) {
+          const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+          const code = jsQR(imageData.data, imageData.width, imageData.height, {
+            inversionAttempts: "dontInvert"
+          });
+
+          if (code && code.data) {
+            const scannedId = code.data.trim();
+            if (scannedId && !(scannedId === lastCode && now - lastCodeTime < 4000)) {
+              lastCode = scannedId;
+              lastCodeTime = now;
+              verifyTicket(scannedId);
+            }
+          }
+        }
+      }
+      rafId = requestAnimationFrame(tick);
+    }
+
+    function verifyTicket(ticketId) {
+      isRequestInFlight = true;
+      pausedUntil = Date.now() + COOLDOWN_MS;
+      setBanner("checking", "CHECKING...", `Verifying ${ticketId}`, "");
+
+      postToServer({ action: "checkin", password, ticketId })
+        .then((data) => {
+          isRequestInFlight = false;
+          if (!data) {
+            setBanner("invalid", "INVALID RESPONSE", "No response returned from script.", `ID: ${ticketId}`);
+            return;
+          }
+
+          if (data.status === "UNAUTHORIZED") {
+            // Password was changed on the server: force re-login
+            clearSavedPassword();
+            showLogin("Password no longer valid. Enter the new password.");
+            return;
+          }
+
+          if (data.status === "VALID") {
+            validCheckins += 1;
+            scanCountEl.textContent = `Checked in: ${validCheckins}`;
+            beep(980, 140);
+            setBanner("valid", "VALID TICKET", data.message, `ID: ${ticketId}`);
+          } else if (data.status === "ALREADY_CHECKED_IN") {
+            beep(440, 220);
+            setBanner("already", "ALREADY CHECKED IN", data.message, `ID: ${ticketId}`);
+          } else if (data.status === "INVALID") {
+            beep(240, 260);
+            setBanner("invalid", "INVALID TICKET", data.message, `ID: ${ticketId}`);
+          } else {
+            beep(240, 260);
+            setBanner("invalid", "ERROR", data.message || "Unexpected response.", `ID: ${ticketId}`);
+          }
+        })
+        .catch((err) => {
+          isRequestInFlight = false;
+          setBanner(
+            "invalid",
+            "CONNECTION ERROR",
+            (err && err.message) || "Could not reach Apps Script.",
+            `ID: ${ticketId}`
+          );
+        });
+    }
+
+    startCamBtn.addEventListener("click", startCamera);
+    cameraSelect.addEventListener("change", () => {
+      if (stream) startCamera();
+    });
+
+    stopCamBtn.addEventListener("click", () => {
+      stopCamera();
+      setBanner("idle", "CAMERA STOPPED", "Tap 'Start Camera' to resume scanning.", "");
+    });
+
+    resumeScanBtn.addEventListener("click", () => {
+      pausedUntil = 0;
+      lastCode = "";
+      setBanner("idle", "SCANNING...", "Hold QR code steady inside the frame.", "");
+    });
+
+    manualForm.addEventListener("submit", (e) => {
+      e.preventDefault();
+      const val = manualIdInput.value.trim();
+      if (!val) return;
+      verifyTicket(val);
+      manualIdInput.value = "";
+    });
+
+    window.addEventListener("pagehide", stopCamera);
+
+    /* ---------- Startup ---------- */
+    (function init() {
+      const saved = loadSavedPassword();
+      if (saved) {
+        password = saved;
+        showApp();
+      } else {
+        showLogin("");
+      }
+    })();
+  </script>
+</body>
+</html>
