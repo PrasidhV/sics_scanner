@@ -285,7 +285,7 @@
 
   <script>
     // >>> PASTE your Apps Script deployment URL (ends in /exec) here
-    const WEB_APP_URL = "https://script.google.com/macros/s/AKfycbwKKZf-2JNSdtzvJPYcfgppSwXQT9gwbgcP1TY5OepHGUDD9g0yPUdw85zqN_DtWFvvfg/exec";
+    const WEB_APP_URL = "https://script.google.com/macros/s/AKfycbzx5Z8Sm3Nb5vlPMrYpcwQi2kpgx4YP-ux4hiqCPvsraWfGGbcryWvqkJuX3Jz1R-KkPA/exec";
 
     const COOLDOWN_MS = 2500;
     const STORAGE_KEY = "sics_scanner_pw";
@@ -509,13 +509,20 @@
       rafId = requestAnimationFrame(tick);
     }
 
-    function verifyTicket(ticketId) {
+    function verifyTicket(ticketId, attempt) {
+      attempt = attempt || 1;
       isRequestInFlight = true;
       pausedUntil = Date.now() + COOLDOWN_MS;
       setBanner("checking", "CHECKING...", `Verifying ${ticketId}`, "");
 
       postToServer({ action: "checkin", password, ticketId })
         .then((data) => {
+          // Server busy (lots of phones scanning at once): quietly try again a few times
+          if (data && data.status === "ERROR" && /BUSY/i.test(data.message || "") && attempt < 4) {
+            setBanner("checking", "CHECKING...", "Server busy, trying again...", `ID: ${ticketId}`);
+            setTimeout(() => verifyTicket(ticketId, attempt + 1), 800 * attempt);
+            return;
+          }
           isRequestInFlight = false;
           if (!data) {
             setBanner("invalid", "INVALID RESPONSE", "No response returned from script.", `ID: ${ticketId}`);
